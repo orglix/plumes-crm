@@ -161,7 +161,7 @@ def get_contact_thread_summaries(contact_id: int):
                 message_count,
                 last_message_at,
                 updated_at
-            FROM thread_summaries
+            FROM threads
             WHERE contact_id = %s
             ORDER BY last_message_at DESC NULLS LAST, id DESC
             """,
