@@ -2,16 +2,14 @@ from datetime import datetime
 from plumes_crm.database import get_db_connection
 from typing import Any
 
+
 class Thread:
   def __init__(self, messages: list[dict[str, Any]]):
     # Sort first for computation of digest
     messages.sort(
-      key=lambda m: (
-        m.getSentAt() or datetime.max,
-        int(m.getId()) or 0),
+      key=lambda m: (m.getSentAt() or datetime.max, int(m.getId()) or 0),
     )
     self.messages = messages
-
 
   def isUpdatable(self, last_id, contact_id, thread_key) -> bool:
     # XXX both parameter can be retrieved from init if necessary ?

@@ -49,8 +49,11 @@ def complete_summary_prompt(prompt: str, max_rate_limit_retries: int = 2, ctx: s
       return response.choices[0].message.content or "", model
     except AllModelsTPDExhausted as exc:
       logger.error("%s Arrêt automatique du script.", exc)
-      raise AllModelsTPDExhausted("Tous les modèles (principal et fallbacks) ont atteint leur quota TPD.")
+      raise AllModelsTPDExhausted(
+        "Tous les modèles (principal et fallbacks) ont atteint leur quota TPD."
+      )
   return ""
+
 
 def _build_prompt(
   transcript_msgs: list[str] | str,
@@ -59,9 +62,7 @@ def _build_prompt(
 ) -> str:
   allowed_str = ", ".join(ALLOWED_CATEGORIES)
   transcript = (
-    "\n\n".join(transcript_msgs)
-    if isinstance(transcript_msgs, list)
-    else transcript_msgs
+    "\n\n".join(transcript_msgs) if isinstance(transcript_msgs, list) else transcript_msgs
   )
   if summary:
     payload = (
@@ -83,8 +84,10 @@ def _build_prompt(
     f"{payload}"
   )
 
+
 def _is_split_continuation(msg: Message) -> bool:
   return msg.extractCleanText().startswith("[Extrait ")
+
 
 def _build_next_prompt_batch(
   remaining_msgs: list[Message],
@@ -110,8 +113,8 @@ def _build_next_prompt_batch(
 
   assert chosen_prompt is not None
   rest_idx = len(batch)
-  continues_split = (
-    rest_idx < len(remaining_msgs) and _is_split_continuation(remaining_msgs[rest_idx])
+  continues_split = rest_idx < len(remaining_msgs) and _is_split_continuation(
+    remaining_msgs[rest_idx]
   )
   return chosen_prompt, batch, continues_split
 
@@ -176,7 +179,6 @@ def _get_target_contact_ids(cur: Any, contact_ids: list[int] | None = None) -> l
   return [row["id"] if isinstance(row, dict) else row[0] for row in cur.fetchall()]
 
 
-
 @dataclass
 class SummaryRunStats:
   contacts_processed: int = 0
@@ -186,9 +188,7 @@ class SummaryRunStats:
   threads_failed: int = 0
 
 
-def _split_oversized_msg(
-    msg: dict, max_chars: int = MAX_SINGLE_MSG_CHARS
-) -> list[dict]:
+def _split_oversized_msg(msg: dict, max_chars: int = MAX_SINGLE_MSG_CHARS) -> list[dict]:
   content = msg.get("content")
   if not isinstance(content, str) or len(content) <= max_chars:
     return [msg]
@@ -215,18 +215,22 @@ def _split_oversized_msg(
     start = end
   return parts or [msg]
 
-def _normalize_thread_msgs(thread_msgs: list[dict], max_chars: int = MAX_SINGLE_MSG_CHARS) -> list[dict]:
+
+def _normalize_thread_msgs(
+  thread_msgs: list[dict], max_chars: int = MAX_SINGLE_MSG_CHARS
+) -> list[dict]:
   normalized: list[dict] = []
   for msg in thread_msgs:
     normalized.extend(_split_oversized_msg(msg, max_chars=max_chars))
   return normalized
 
+
 def _call_with_pacing(
-    prompt: str,
-    ctx: str,
-    complete_llm,
-    min_interval_sec: float,
-    last_llm_call_at: float | None,
+  prompt: str,
+  ctx: str,
+  complete_llm,
+  min_interval_sec: float,
+  last_llm_call_at: float | None,
 ) -> tuple[str, float]:
   if min_interval_sec > 0 and last_llm_call_at is not None:
     elapsed = time.monotonic() - last_llm_call_at
@@ -238,10 +242,10 @@ def _call_with_pacing(
 
 
 def _split_msgs_by_chars(
-    contact_id: int,
-    thread_key: str,
-    thread_msgs: list[dict],
-    max_chars: int = 9_500,
+  contact_id: int,
+  thread_key: str,
+  thread_msgs: list[dict],
+  max_chars: int = 9_500,
 ) -> list[list[dict]]:
   chunks: list[list[dict]] = []
   current: list[dict] = []
@@ -286,13 +290,13 @@ def generate_thread_summaries(
           continue
 
         grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        for msg in raw_messages: # Group message by thread
+        for msg in raw_messages:  # Group message by thread
           if not msg.extractCleanText():
             continue
           t_key = msg.getThreadKey()
           grouped[t_key].append(msg)
 
-        if True: # Generate one summary per thread -> another method ? XXX
+        if True:  # Generate one summary per thread -> another method ? XXX
           for thread_key, thread_msgs in grouped.items():
             thread = Thread(thread_msgs)
             SummaryRunStats.threads_found += 1
@@ -300,20 +304,21 @@ def generate_thread_summaries(
             total_msgs = len(thread_msgs)
 
             # Check if thread needs to be updated
-            is_updatable, last_sync_id = thread.isUpdatable(thread_msgs[-1].getId(), contact_id, thread_key)
-            if not is_updatable  and not force:
+            is_updatable, last_sync_id = thread.isUpdatable(
+              thread_msgs[-1].getId(), contact_id, thread_key
+            )
+            if not is_updatable and not force:
               SummaryRunStats.threads_skipped_unchanged += 1
               continue
 
             summary = None
             last_dt = None
-            if not(force or not last_sync_id):
+            if not (force or not last_sync_id):
               summary = thread.getSummary(contact_id, thread_key)
               last_dt = thread.getLastMessageAt(contact_id, thread_key)
               if summary and last_dt is not None:
                 thread_msgs = [
-                  x for x in thread_msgs
-                  if x.getSentAt() is not None and x.getSentAt() > last_dt
+                  x for x in thread_msgs if x.getSentAt() is not None and x.getSentAt() > last_dt
                 ]
 
             remaining_msgs = len(thread_msgs)
@@ -328,7 +333,9 @@ def generate_thread_summaries(
 
             if not thread_msgs:
               continue
-            normalized_msgs = [Message(x) for x in _normalize_thread_msgs([m.msg for m in thread_msgs])]
+            normalized_msgs = [
+              Message(x) for x in _normalize_thread_msgs([m.msg for m in thread_msgs])
+            ]
             offset = 0
             last_synced_message_id = None
             categories = ["autres"]
@@ -363,7 +370,9 @@ def generate_thread_summaries(
                   llm_failed = True
                   break
 
-                parsed_summary, parsed_cats, used_fallback = _parse_llm_response_with_meta(raw_llm_out)
+                parsed_summary, parsed_cats, used_fallback = _parse_llm_response_with_meta(
+                  raw_llm_out
+                )
                 if not parsed_summary:
                   logger.warning(
                     "Résumé vide après parsing pour contact_id=%s thread_key=%s — ignoré, sera retenté. Extrait brut : %r",
@@ -397,6 +406,7 @@ def generate_thread_summaries(
             except AllModelsTPDExhausted:
               SummaryRunStats.threads_failed += 1
               import sys
+
               sys.exit(0)
             except Exception as exc:
               logger.error(
@@ -414,7 +424,7 @@ def generate_thread_summaries(
 
             # <-- Ici vient ton cur.execute("INSERT INTO threads ...") existant
             cur.execute(
-                """
+              """
                   INSERT INTO threads (
                       contact_id,
                       thread_key,
@@ -437,17 +447,17 @@ def generate_thread_summaries(
                       last_message_at = EXCLUDED.last_message_at,
                       updated_at = CURRENT_TIMESTAMP
                   """,
-                (
-                  contact_id,
-                  thread_key,
-                  summary,
-                  categories,
-                  len(thread_msgs),
-                  last_dt,
-                  last_synced_message_id,
-                  llm_model,
-                ),
-              )
+              (
+                contact_id,
+                thread_key,
+                summary,
+                categories,
+                len(thread_msgs),
+                last_dt,
+                last_synced_message_id,
+                llm_model,
+              ),
+            )
             if cur.rowcount != 1:
               logger.warning(
                 "UPSERT inattendu (rowcount=%s) pour contact_id=%s thread_key=%s",

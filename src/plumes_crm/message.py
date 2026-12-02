@@ -3,7 +3,6 @@ from typing import Any
 
 
 class Message:
-
   def __init__(self, msg: dict[str, Any]):
     self.msg = msg
 
@@ -13,8 +12,9 @@ class Message:
       return str(raw_thread).strip()
     # Repli déterministe si thread_id est NULL pour éviter d'écraser des échanges distincts
     raise ValueError("No Thread Key")
-#    fallback_id = self.msg.get("id") or self.msg.get("external_id") or "unknown"
-#    return f"unthreaded:{fallback_id}"
+
+  #    fallback_id = self.msg.get("id") or self.msg.get("external_id") or "unknown"
+  #    return f"unthreaded:{fallback_id}"
 
   def extractCleanText(self) -> str:
     raw = self.msg.get("content")
@@ -54,7 +54,9 @@ class Message:
     ]
     dt = self.getSentAt()
     ts = (
-      dt.isoformat() if dt else (str(self.get("sent_at")) if self.get("sent_at") else "date inconnue")
+      dt.isoformat()
+      if dt
+      else (str(self.get("sent_at")) if self.get("sent_at") else "date inconnue")
     )
     channel = self.get("channel") or "canal inconnu"
     direction = self.get("direction") or "direction inconnue"

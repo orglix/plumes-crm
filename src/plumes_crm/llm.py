@@ -5,8 +5,7 @@ import re
 import time
 
 DEFAULT_MODEL = os.getenv("CRM_LLM_MODEL", "")
-FALLBACK_MODELS = ["groq/openai/gpt-oss-20b",
-                   "groq/qwen/qwen3.8-27b"]
+FALLBACK_MODELS = ["groq/openai/gpt-oss-20b", "groq/qwen/qwen3.8-27b"]
 
 
 logger = logging.getLogger(__name__)
@@ -32,21 +31,19 @@ class AllModelsTPDExhausted(Exception):
 
 
 class LLMCaller:
-
   def __init__(
-      self,
-      primary_model: str = DEFAULT_MODEL,
-      fallback_models: list[str] | None = None,
-      tpm_pause: float = 35.0,
-      max_tpm_retries: int = 2,
-      tpd_cooldown: float = 3.0,
+    self,
+    primary_model: str = DEFAULT_MODEL,
+    fallback_models: list[str] | None = None,
+    tpm_pause: float = 35.0,
+    max_tpm_retries: int = 2,
+    tpd_cooldown: float = 3.0,
   ):
     self.models = [primary_model, *(fallback_models or FALLBACK_MODELS)]
     self.tpm_pause = tpm_pause
     self.max_tpm_retries = max_tpm_retries
     self.tpd_cooldown = tpd_cooldown
     self.tpd_exhausted: set[str] = set()
-
 
   def formatQuotaDetails(self, err_msg: str) -> str:
     # Extrait Limit / Used / Requested / retry_in depuis la réponse Groq
@@ -85,11 +82,11 @@ class LLMCaller:
         return False, False
 
   def complete(
-      self, messages: list[dict], temperature: float = 0.2, timeout: int = 30, context_label: str = ""
+    self, messages: list[dict], temperature: float = 0.2, timeout: int = 30, context_label: str = ""
   ):
     if len(self.tpd_exhausted) >= len(self.models):
       raise AllModelsTPDExhausted(
-          "Tous les modèles (principal et fallbacks) ont atteint leur quota TPD."
+        "Tous les modèles (principal et fallbacks) ont atteint leur quota TPD."
       )
     ctx = f"[{context_label}] " if context_label else ""
     last_err: Exception | None = None
@@ -97,19 +94,19 @@ class LLMCaller:
     for model in self.models:
       if model in self.tpd_exhausted:
         continue
-      if too_large_request: # XXX to be remove later when logic is handled by caller
+      if too_large_request:  # XXX to be remove later when logic is handled by caller
         break
       tpm_attempts = 0
       while True:
         logger.info("%sAppel LLM -> modèle=%s", ctx, model)
         try:
           return litellm.completion(
-              model=model,
-              messages=messages,
-              temperature=temperature,
-              timeout=timeout,
-              num_retries=0,
-              tool_choice="none",
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            timeout=timeout,
+            num_retries=0,
+            tool_choice="none",
           ), model
         except litellm.RateLimitError as exc:
           last_err = exc
@@ -122,19 +119,18 @@ class LLMCaller:
             # raising a specific error should be better
             too_large_request = True
             logger.warning(
-              "%sRequête trop large sur %s (%s)", # passe au thread suivant
+              "%sRequête trop large sur %s (%s)",  # passe au thread suivant
               ctx,
               model,
-              quota_info
+              quota_info,
             )
             break
           elif tpd_limit:
             logger.warning(
-                "%sQuota TPD épuisé sur %s (%s) -> bascule vers fallback"
-                " suivant.",
-                ctx,
-                model,
-                quota_info,
+              "%sQuota TPD épuisé sur %s (%s) -> bascule vers fallback suivant.",
+              ctx,
+              model,
+              quota_info,
             )
 
             self.tpd_exhausted.add(model)
@@ -146,49 +142,40 @@ class LLMCaller:
           tpm_attempts += 1
           if tpm_attempts > self.max_tpm_retries:
             logger.error(
-                "%sTPM toujours atteint sur %s après %d tentatives (%s) ->"
-                " essai du modèle suivant.",
-                ctx,
-                model,
-                self.max_tpm_retries,
-                quota_info,
+              "%sTPM toujours atteint sur %s après %d tentatives (%s) -> essai du modèle suivant.",
+              ctx,
+              model,
+              self.max_tpm_retries,
+              quota_info,
             )
             break
 
-          parsed_wait = self.parseRetryFromErrorMessage(
-              err_msg, default=self.tpm_pause
-          )
+          parsed_wait = self.parseRetryFromErrorMessage(err_msg, default=self.tpm_pause)
           wait_s = round(min(parsed_wait + 1.0, 65.0), 1)
           logger.warning(
-              "%sRate limit TPM sur %s (%s) -> pause de %.1fs (%d/%d)...",
-              ctx,
-              model,
-              quota_info,
-              wait_s,
-              tpm_attempts,
-              self.max_tpm_retries,
+            "%sRate limit TPM sur %s (%s) -> pause de %.1fs (%d/%d)...",
+            ctx,
+            model,
+            quota_info,
+            wait_s,
+            tpm_attempts,
+            self.max_tpm_retries,
           )
           time.sleep(wait_s)
 
-
       if len(self.tpd_exhausted) >= len(self.models):
         raise AllModelsTPDExhausted(
-            "Tous les modèles (principal et fallbacks) ont atteint leur quota"
-            " TPD."
+          "Tous les modèles (principal et fallbacks) ont atteint leur quota TPD."
         )
 
-    raise last_err or RuntimeError(
-        "Échec de l'appel LLM sur tous les modèles disponibles."
-    )
-
-
+    raise last_err or RuntimeError("Échec de l'appel LLM sur tous les modèles disponibles.")
 
   def callCompleteWithPacing(
-      self,
-      prompt: str,
-      ctx: str,
-      min_interval_sec: float,
-      last_llm_call_at: float | None,
+    self,
+    prompt: str,
+    ctx: str,
+    min_interval_sec: float,
+    last_llm_call_at: float | None,
   ) -> tuple[str, float]:
     # XXX maybe add kw args
     if min_interval_sec > 0 and last_llm_call_at is not None:
