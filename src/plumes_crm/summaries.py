@@ -292,7 +292,7 @@ def generate_thread_summaries(
           t_key = msg.getThreadKey()
           grouped[t_key].append(msg)
 
-        try: # Generate one summary per thread -> another method ? XXX
+        if True: # Generate one summary per thread -> another method ? XXX
           for thread_key, thread_msgs in grouped.items():
             thread = Thread(thread_msgs)
             SummaryRunStats.threads_found += 1
@@ -394,6 +394,10 @@ def generate_thread_summaries(
                   break
             except SystemError:
               raise
+            except AllModelsTPDExhausted:
+              SummaryRunStats.threads_failed += 1
+              import sys
+              sys.exit(0)
             except Exception as exc:
               logger.error(
                 "Échec appel LLM pour contact_id=%s thread_key=%s (%d msg(s)) : %s — sera retenté au prochain passage.",
@@ -456,7 +460,6 @@ def generate_thread_summaries(
 
             SummaryRunStats.threads_updated += 1
             conn.commit()
-        except AllModelsTPDExhausted:
             logger.info(
               "Résumé enregistré : contact_id=%s thread_key=%s categories=%s msgs=%d",
               contact_id,
@@ -464,16 +467,4 @@ def generate_thread_summaries(
               categories,
               len(thread_msgs),
             )
-            import sys
-            sys.exit(0)
-    logger.info(
-      "Résumé enregistré : contact_id=%s thread_key=%s categories=%s msgs=%d",
-      contact_id,
-      thread_key,
-      categories,
-      len(thread_msgs),
-    )
-    conn.commit()
-
-  #  logger.info("Génération terminée : %d résumé(s) de thread enregistré(s).", updated_count)
   return SummaryRunStats
