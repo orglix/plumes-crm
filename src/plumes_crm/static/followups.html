@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Relances à faire — Plumes CRM</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body class="secondary-page">
+  <header class="app-header">
+    <a href="/" class="brand">
+      <img
+        src="/static/img/logo.png"
+        alt="Logo Plumes CRM"
+        class="brand-logo"
+      />
+      <h1 class="brand-title">Plumes CRM</h1>
+    </a>
+
+    <nav class="header-actions" aria-label="Navigation">
+      <a href="/" class="btn btn-ghost">Accueil</a>
+      <a href="/duplicates" class="btn btn-nav">
+        Contacts à regrouper
+        <span id="dup-count" class="badge-count">__DUPLICATE_COUNT__</span>
+      </a>
+      <a href="/followups" class="btn btn-primary" aria-current="page">
+        Relances à faire
+        <span id="followup-count" class="badge-count">0</span>
+      </a>
+    </nav>
+  </header>
+
+  <main class="page-container">
+    <div id="flash-container"></div>
+
+    <section class="manual-box followups-toolbar" aria-label="Filtres et actions">
+      <div class="followups-toolbar-top">
+        <div>
+          <h2 id="followups-title" class="section-title">Relances à faire</h2>
+          <p class="empty-state" id="followups-subtitle">
+            Évaluations générées à partir du dernier résumé de chaque contact.
+          </p>
+        </div>
+        <button type="button" id="refresh-followups-btn" class="btn btn-ghost">
+          Actualiser
+        </button>
+      </div>
+    </section>
+
+    <section id="followups-container" aria-live="polite">
+      <div class="pair-card">
+        <p class="empty-state">Chargement des relances...</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/static/js/followups.js"></script>
+</body>
+</html>

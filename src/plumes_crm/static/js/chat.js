@@ -1,6 +1,8 @@
-import { initDuplicateBadge } from "./common.js";
+import { escapeHtml, initDuplicateBadge, initFollowUpBadge } from "./common.js";
 
 initDuplicateBadge();
+initFollowUpBadge();
+
 
 const messagesEl = document.getElementById("messages");
 const form = document.getElementById("chat-form");

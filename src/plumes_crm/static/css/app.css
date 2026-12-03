@@ -592,3 +592,111 @@ input[type="number"] {
   align-items: center;
   flex-wrap: wrap;
 }
+
+/* Pages secondaires avec filigrane et boîtes surélevées */
+.secondary-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background-color: #eef2f6;
+  overflow-x: hidden;
+}
+
+.secondary-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image: url("/static/img/logo-1000.png");
+  background-repeat: no-repeat;
+  background-position: center 58%;
+  background-size: min(68vh, 640px);
+  opacity: 0.065;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.secondary-page > header,
+.secondary-page > main {
+  position: relative;
+  z-index: 1;
+}
+
+.secondary-page .manual-box,
+.secondary-page .pair-card {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(4px);
+}
+
+.section-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.2rem;
+}
+
+.followups-toolbar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.followup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.followup-contact-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.followup-meta {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+}
+
+.followup-reason {
+  margin: 0.65rem 0 0;
+}
+
+.followup-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.mail-draft-box {
+  margin-top: 0.9rem;
+  padding: 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.mail-draft-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.mail-draft-subject {
+  font-weight: 600;
+  font-size: 0.92rem;
+  margin-bottom: 0.5rem;
+}
+
+.mail-draft-body {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.9rem;
+  margin: 0;
+  color: var(--text);
+}

@@ -27,6 +27,13 @@ from pathlib import Path
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from pydantic import BaseModel
+from plumes_crm.followuptool import FollowUpTool
+from plumes_crm.llm import LLMCaller
+
+followup_tool = FollowUpTool()
+mail_llm = LLMCaller()
+
 app = FastAPI(title="Plumes Créatives — Assistant CRM")
 
 
@@ -53,9 +60,12 @@ class ChatResponse(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 async def index() -> str:
   candidates = find_duplicate_candidates(limit=30)
+  fu_count = followup_tool.countFollowUpsToDo()
   index_file = STATIC_DIR / "index.html"
-  content = index_file.read_text(encoding="utf-8").replace(
-    "__DUPLICATE_COUNT__", str(len(candidates))
+  content = (
+    index_file.read_text(encoding="utf-8")
+    .replace("__DUPLICATE_COUNT__", str(len(candidates)))
+    .replace("__FOLLOWUP_COUNT__", str(fu_count))
   )
   return HTMLResponse(content=content)
 
@@ -189,3 +199,143 @@ async def contacts_page(msg: str | None = None):
   raw_html = template_path.read_text(encoding="utf-8")
 
   return HTMLResponse(content=raw_html)
+
+
+class FollowUpTarget(BaseModel):
+  contact_id: int
+  thread_key: str
+
+
+class SnoozeRequest(BaseModel):
+  contact_id: int
+  thread_key: str
+  days: int = 7
+
+
+def _renderFollowupsHtml() -> str:
+  dup_count = len(find_duplicate_candidates(limit=30))
+  fu_count = followup_tool.countFollowUpsToDo()
+  raw_html = (STATIC_DIR / "followups.html").read_text(encoding="utf-8")
+  return raw_html.replace("__DUPLICATE_COUNT__", str(dup_count)).replace(
+    "__FOLLOWUP_COUNT__", str(fu_count)
+  )
+
+
+@app.get("/followups", response_class=HTMLResponse)
+async def followups_page():
+  return HTMLResponse(content=_renderFollowupsHtml())
+
+
+@app.post("/api/followups/ignore")
+def api_ignore_followup(req: FollowUpTarget):
+  followup_tool.ignoreFollowUp(req.contact_id, req.thread_key)
+  return {"status": "ok"}
+
+
+@app.post("/api/followups/snooze")
+def api_snooze_followup(req: SnoozeRequest):
+  if req.days not in (7, 30):
+    raise HTTPException(status_code=400, detail="Durée de report invalide (7 ou 30 jours).")
+  until = followup_tool.snoozeFollowUp(req.contact_id, req.thread_key, days=req.days)
+  return {"status": "ok", "snoozed_until": until.isoformat()}
+
+
+@app.post("/api/followups/draft-email")
+def api_draft_followup_email(req: FollowUpTarget):
+  conn = get_db_connection()
+  with conn.cursor() as cur:
+    cur.execute(
+      """
+        SELECT
+            f.reason,
+            f.suggested_action,
+            c.name AS contact_name,
+            c.email AS contact_email,
+            t.summary
+        FROM followup f
+        JOIN contacts c ON c.id = f.contact_id
+        LEFT JOIN threads t
+          ON t.contact_id = f.contact_id
+         AND t.thread_key = f.thread_key
+        WHERE f.contact_id = %s AND f.thread_key = %s
+        """,
+      (req.contact_id, req.thread_key),
+    )
+    row = cur.fetchone()
+
+  if not row:
+    raise HTTPException(status_code=404, detail="Relance introuvable.")
+
+  contact_name = row["contact_name"] or "Bonjour"
+  reason = row["reason"] or ""
+  suggested_action = row["suggested_action"] or ""
+  summary = row["summary"] or ""
+
+  messages = [
+    {
+      "role": "system",
+      "content": (
+        "Tu rédiges un brouillon d'email de relance court, naturel et professionnel en français. "
+        "Réponds UNIQUEMENT par un objet JSON valide sans markdown : "
+        '{"subject": "string", "body": "string"}'
+      ),
+    },
+    {
+      "role": "user",
+      "content": (
+        f"Destinataire : {contact_name}\n"
+        f"Contexte / résumé du thread :\n{summary}\n\n"
+        f"Raison de la relance : {reason}\n"
+        f"Piste suggérée : {suggested_action}"
+      ),
+    },
+  ]
+
+  try:
+    response, _model = mail_llm.complete(
+      messages=messages,
+      temperature=0.4,
+      timeout=30,
+      context_label=f"draft_mail contact_id={req.contact_id} thread={req.thread_key}",
+    )
+    raw = (response.choices[0].message.content or "").strip()
+    cleaned = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    data = json.loads(cleaned)
+    return {
+      "subject": (data.get("subject") or "Suite à notre échange").strip(),
+      "body": (data.get("body") or "").strip(),
+    }
+  except Exception as exc:
+    raise HTTPException(status_code=500, detail=f"Échec génération mail : {exc}") from exc
+
+
+@app.get("/api/followups")
+def api_list_followups():
+  items = followup_tool.listFollowUpsToDo()
+  return [
+    {
+      "id": r["id"],
+      "contact_id": r["contact_id"],
+      "thread_key": r["thread_key"],
+      "contact_name": r.get("contact_name") or "",
+      "contact_email": r.get("contact_email") or "",
+      "contact_instagram": r.get("contact_instagram") or "",
+      "categories": r.get("categories") or [],
+      "last_message_at": (r["last_message_at"].isoformat() if r.get("last_message_at") else None),
+      "reason": r.get("reason") or "",
+      "suggested_action": r.get("suggested_action") or "",
+      "summary": r.get("summary") or "",
+    }
+    for r in items
+  ]
+
+
+@app.get("/api/stats")
+def api_stats():
+  followups = followup_tool.listFollowUpsToDo()
+  # Adapte cette ligne avec ta fonction qui compte les doublons :
+  duplicates_count = len(find_duplicate_candidates(limit=30))
+  return {
+    "followups": len(followups),
+    "duplicates": duplicates_count,
+  }

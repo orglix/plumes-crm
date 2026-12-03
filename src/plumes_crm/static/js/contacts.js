@@ -1,4 +1,5 @@
-import { escapeHtml, initDuplicateBadge } from "./common.js";
+import { escapeHtml, initDuplicateBadge, initFollowUpBadge } from "./common.js";
+
 
 const searchInput = document.getElementById("contact-search");
 const contactsListEl = document.getElementById("contacts-list");
@@ -166,7 +167,8 @@ searchInput?.addEventListener("input", (e) => {
 });
 
 async function initContacts() {
-  initDuplicateBadge();
+    initDuplicateBadge();
+    initFollowUpBadge();
   try {
     const resp = await fetch("/api/contacts");
     if (!resp.ok) {
