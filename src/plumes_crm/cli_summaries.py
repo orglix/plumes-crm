@@ -5,6 +5,7 @@ import sys
 
 from plumes_crm.crm_tools import get_contact_messages
 from plumes_crm.summaries import generate_thread_summaries, complete_summary_prompt
+from plumes_crm.llm import AllModelsTPDExhausted
 
 logger = logging.getLogger(__name__)
 
@@ -63,14 +64,32 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger(noisy_logger).setLevel(logging.WARNING)
 
   # À brancher sur ta fonction litellm dédiée sans TOOLS :
-  stats = generate_thread_summaries(
-    complete_llm=complete_summary_prompt,
-    fetch_messages=_fetch_messages_for_contact,
-    contact_ids=args.contact_ids,
-    messages_limit_per_contact=args.limit_messages,
-    min_interval_sec=args.delay,
-    force=args.force,
-  )
+  try:
+    stats = generate_thread_summaries(
+      complete_llm=complete_summary_prompt,
+      fetch_messages=_fetch_messages_for_contact,
+      contact_ids=args.contact_ids,
+      messages_limit_per_contact=args.limit_messages,
+      min_interval_sec=args.delay,
+      force=args.force,
+    )
+  except AllModelsTPDExhausted as exc:
+    logger.warning("Arrêt anticipé : %s - Tous les modèles sont épuisés", exc)
+    logger.info(
+      "Bilan résumés : contacts=%d | threads_vus=%d | mis_a_jour=%d | ignores_inchanges=%d | echecs=%d",
+      stats.contacts_processed,
+      stats.threads_found,
+      stats.threads_updated,
+      stats.threads_skipped_unchanged,
+      stats.threads_failed,
+    )
+    return 2
+
+  if stats.threads_failed > 0:
+    logger.warning(
+      "%d thread(s) non résumés resteront éligibles au prochain passage.",
+      stats.threads_failed,
+    )
   logger.info(
     "Bilan résumés : contacts=%d | threads_vus=%d | mis_a_jour=%d | ignores_inchanges=%d | echecs=%d",
     stats.contacts_processed,
@@ -79,11 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     stats.threads_skipped_unchanged,
     stats.threads_failed,
   )
-  if stats.threads_failed > 0:
-    logger.warning(
-      "%d thread(s) non résumés resteront éligibles au prochain passage.",
-      stats.threads_failed,
-    )
+  return 0
 
 
 if __name__ == "__main__":

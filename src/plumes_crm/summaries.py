@@ -405,9 +405,7 @@ def generate_thread_summaries(
               raise
             except AllModelsTPDExhausted:
               SummaryRunStats.threads_failed += 1
-              import sys
-
-              sys.exit(0)
+              raise
             except Exception as exc:
               logger.error(
                 "Échec appel LLM pour contact_id=%s thread_key=%s (%d msg(s)) : %s — sera retenté au prochain passage.",

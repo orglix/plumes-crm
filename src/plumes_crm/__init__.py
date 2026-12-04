@@ -41,12 +41,7 @@ def main():
     force=True,
   )
   if len(sys.argv) > 1 and sys.argv[1] == "sync-gmail":
-    print("Lancement de la synchronisation Gmail...")
     sync_gmail_messages()
-  # elif len(sys.argv) > 1 and sys.argv[1] == "clean-messages":
-  #   limit = int(sys.argv[2]) if len(sys.argv) > 2 else 20
-  #   print(f"Nettoyage de {limit} message(s) en attente...")
-  #   clean_existing_messages(limit=limit)
   elif len(sys.argv) > 1 and sys.argv[1] == "chat":
     run_cli_chat()
   elif len(sys.argv) > 1 and sys.argv[1] == "serve":
@@ -57,6 +52,7 @@ def main():
     uvicorn.run("plumes_crm.web:app", host=host, port=port, reload=True, reload_dirs=["src"])
   else:
     print("Usage : plumes-crm sync-gmail")
+    sys.exit(2)
 
 
 if __name__ == "__main__":

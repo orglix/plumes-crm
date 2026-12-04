@@ -266,6 +266,7 @@ class FollowUpTool:
       except AllModelsTPDExhausted:
         raise
       except Exception:
+        logger.exception("Erreur pendant l'évaluation de la relance")
         stats["errors"] += 1
 
     return stats

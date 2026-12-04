@@ -24,6 +24,9 @@ def main() -> int:
     stats["no_followup"],
     stats["errors"],
   )
+  if stats["errors"] > 0:
+    return 1
+
   return 0
 
 
