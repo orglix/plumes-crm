@@ -18,7 +18,7 @@ def main() -> int:
     return 2
 
   logging.info(
-    "Run terminé — évalués=%s à_relancer=%s sans_relance=%s erreurs=%s",
+    "Run terminé — evalues=%s a_relancer=%s sans_relance=%s erreurs=%s",
     stats["evaluated"],
     stats["to_follow_up"],
     stats["no_followup"],

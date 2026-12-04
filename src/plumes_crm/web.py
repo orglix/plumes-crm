@@ -339,3 +339,51 @@ def api_stats():
     "followups": len(followups),
     "duplicates": duplicates_count,
   }
+
+
+import re
+
+LOG_DIR = Path("/opt/plumes-crm/logs")  # adapte le chemin selon ton serveur
+
+LOG_FILES = {
+  "gmail": LOG_DIR / "gmail.log",
+  "summ": LOG_DIR / "summ.log",
+  "followup": LOG_DIR / "followup.log",
+}
+
+TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3})")
+KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s|]+)")
+
+
+def parse_last_run(path: Path, marker: str) -> dict:
+  if not path.exists():
+    return {
+      "exists": False,
+      "timestamp": None,
+      "metrics": {},
+      "raw": "Fichier introuvable",
+    }
+
+  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+  candidates = [line for line in reversed(lines) if marker in line]
+  chosen = candidates[0] if candidates else next((l for l in reversed(lines) if l.strip()), "")
+
+  ts_match = TS_RE.match(chosen)
+  timestamp = ts_match.group(1) if ts_match else None
+  metrics = dict(KV_RE.findall(chosen))
+
+  return {
+    "exists": True,
+    "timestamp": timestamp,
+    "metrics": metrics,
+    "raw": chosen,
+  }
+
+
+@app.get("/api/admin/sync-status")
+def api_admin_sync_status():
+  return {
+    "gmail": parse_last_run(LOG_FILES["gmail"], "Bilan synchro gmail"),
+    "summ": parse_last_run(LOG_FILES["summ"], "Bilan résumés"),
+    "followup": parse_last_run(LOG_FILES["followup"], "Run terminé"),
+  }

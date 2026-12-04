@@ -10,7 +10,7 @@ from plumes_crm.database import DatabaseRepository
 import logging
 import json
 
-logger = logging.getLogger("plumes_crm.assistant")
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -225,7 +225,7 @@ def sync_gmail_messages() -> dict[str, Any]:
   if not target_label_ids:
     return {"imported": 0, "skipped": 0, "updated_contact_ids": set()}
 
-  print(f"Synchronisation pour {len(target_label_ids)} libellé(s).")
+  logger.info(f"Synchronisation pour {len(target_label_ids)} libellé(s).")
   profile = execute_with_quota_retry(lambda: service.users().getProfile(userId="me"))
   my_email = profile.get("emailAddress", "").lower()
   my_emails_norm = {my_email} if my_email else set()
@@ -250,11 +250,6 @@ def sync_gmail_messages() -> dict[str, Any]:
   total_missing = len(missing_ids)
   imported = 0
   updated_contact_ids: set[int] = set()
-  return {
-    "imported": imported,
-    "skipped": len(existing_ids),
-    "updated_contact_ids": updated_contact_ids,
-  }
 
   # 2. Import de chaque nouveau message
   for mid in missing_ids:
@@ -360,7 +355,13 @@ def sync_gmail_messages() -> dict[str, Any]:
           imported += 1
           updated_contact_ids.add(contact_id)
       conn.commit()
-
+  logger.info(
+    "Bilan synchro gmail : labels=%s | connus=%s | nouveaux=%s | mis_a_jour=%s",
+    len(target_label_ids),
+    len(all_gmail_ids),
+    total_missing,
+    imported,
+  )
   return {
     "imported": imported,
     "skipped": len(existing_ids),
