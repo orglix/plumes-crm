@@ -6,9 +6,7 @@ from psycopg.rows import dict_row
 
 def get_db_connection():
   # Récupère l'URL de la base depuis l'environnement (défini dans docker-compose)
-  db_url = os.environ.get(
-    "DATABASE_URL", "postgresql://plumes_user:plumes_secret_password@localhost:5432/plumes_crm"
-  )
+  db_url = os.environ.get("DATABASE_URL", None)
   return psycopg.connect(db_url, row_factory=dict_row)
 
 
