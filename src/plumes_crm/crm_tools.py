@@ -1,5 +1,5 @@
 import json, os
-from plumes_crm.database import get_db_connection
+from plumes_crm.db import get_db_connection
 
 DEFAULT_MSG_LIMIT = int(os.getenv("CRM_MSG_LIMIT", "15"))
 DEFAULT_MSG_MAX_CHARS = int(os.getenv("CRM_MSG_MAX_CHARS", "0"))  # 0 = pas de troncature
