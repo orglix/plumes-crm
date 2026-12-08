@@ -13,7 +13,7 @@ from plumes_crm.merge_service import (
 )
 import json
 import html
-from plumes_crm.database import get_db_connection
+from plumes_crm.db import get_db_connection
 
 logging.basicConfig(
   level=logging.INFO,
