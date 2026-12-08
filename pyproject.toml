@@ -28,3 +28,12 @@ build-backend = "uv_build"
 [tool.ruff]
 indent-width = 2
 line-length = 100
+
+[tool.ruff.lint]
+select = ["F", "I"]   # imports inutilisés ou en double, tri des imports ; aucune règle de nommage
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
