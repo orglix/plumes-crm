@@ -187,7 +187,9 @@ def sync_gmail_messages() -> dict[str, Any]:
   my_emails_norm = {my_email} if my_email else set()
   my_emails_norm.add("contact@plumes-creatives.fr")
 
-  existing_ids = MessageRepository(Database.fromEnv()).getExistingExternalIds("gmail")
+  messageRepo = MessageRepository(Database.fromEnv())
+  contactRepo = ContactRepository(Database.fromEnv())
+  existing_ids = messageRepo.getExistingExternalIds("gmail")
 
   all_gmail_ids: list[str] = []
   seen_gmail_ids: set[str] = set()
@@ -254,60 +256,28 @@ def sync_gmail_messages() -> dict[str, Any]:
     cleaned_content = _clean_email_reply(raw_body)
 
     with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        contact_id, identity_id = ContactRepository(Database.fromEnv()).resolveOrCreateIdentity(
-          "gmail", target_email, target_name, conn
-        )
-        thread_id = raw_msg.get("threadId")
-        raw_payload_json = json.dumps(raw_msg, ensure_ascii=False)
-        cur.execute(
-          """
-            INSERT INTO messages (
-                contact_id,
-                identity_id,
-                external_id,
-                thread_id,
-                channel,
-                sender,
-                recipient,
-                subject,
-                raw_payload,
-                cleaned_content,
-                direction,
-                sent_at
-            )
-            VALUES (%s, %s, %s, %s, 'gmail', %s, %s, %s, %s::jsonb, %s, %s, %s)
-            ON CONFLICT (external_id) DO NOTHING
-            RETURNING id
-            """,
-          (
-            contact_id,
-            identity_id,
-            mid,
-            thread_id,
-            from_email or target_email,
-            to_email or None,
-            subject,
-            raw_payload_json,
-            cleaned_content,
-            direction,
-            sent_at,
-          ),
-        )
-        if cur.fetchone():
-          cur.execute(
-            """
-                        UPDATE contacts
-                        SET last_interaction_at = GREATEST(
-                            COALESCE(last_interaction_at, %s),
-                            %s
-                        )
-                        WHERE id = %s
-                        """,
-            (sent_at, sent_at, contact_id),
-          )
-          imported += 1
-          updated_contact_ids.add(contact_id)
+      contact_id, identity_id = contactRepo.resolveOrCreateIdentity(
+        "gmail", target_email, target_name, conn
+      )
+      messageId = messageRepo.insert(
+        contactId=contact_id,
+        identityId=identity_id,
+        channel="gmail",
+        externalId=mid,
+        threadId=raw_msg.get("threadId"),
+        sender=from_email or target_email,
+        recipient=to_email or None,
+        subject=subject,
+        rawPayload=raw_msg,
+        cleanedContent=cleaned_content,
+        direction=direction,
+        sentAt=sent_at,
+        conn=conn,
+      )
+      if messageId:
+        contactRepo.touchLastInteraction(contact_id, sent_at, conn)
+        imported += 1
+        updated_contact_ids.add(contact_id)
       conn.commit()
   logger.info(
     "Bilan synchro gmail : labels=%s | connus=%s | nouveaux=%s | mis_a_jour=%s",

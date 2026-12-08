@@ -42,3 +42,20 @@ class ContactRepository:
         (contactId, channel, identifierNorm),
       ).fetchone()["id"]
       return contactId, identityId
+
+  def touchLastInteraction(
+    self,
+    contactId: int,
+    sentAt,
+    conn: psycopg.Connection | None = None,
+  ) -> None:
+    """Fait avancer last_interaction_at du contact (jamais en arrière)."""
+    with self.database.use(conn) as c:
+      c.execute(
+        """
+        UPDATE contacts
+        SET last_interaction_at = GREATEST(COALESCE(last_interaction_at, %s), %s)
+        WHERE id = %s
+        """,
+        (sentAt, sentAt, contactId),
+      )
