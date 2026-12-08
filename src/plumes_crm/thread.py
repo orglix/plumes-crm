@@ -1,5 +1,5 @@
 from datetime import datetime
-from plumes_crm.database import get_db_connection
+from plumes_crm.db import get_db_connection
 from typing import Any
 
 
