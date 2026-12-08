@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 from typing import Any, Callable
 
-from plumes_crm.database import get_db_connection
+from plumes_crm.db import get_db_connection
 from plumes_crm.crm_tools import get_contact_messages
 from plumes_crm.llm import LLMCaller, AllModelsTPDExhausted, MAX_PROMPT_CHARS, MAX_SINGLE_MSG_CHARS
 from plumes_crm.thread import Thread
