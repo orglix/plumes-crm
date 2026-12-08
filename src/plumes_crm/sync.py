@@ -138,51 +138,6 @@ def _clean_email_reply(text: str) -> str:
   return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
-def _resolve_contact_and_identity(
-  cur,
-  target_email: str,
-  display_name: str | None,
-) -> tuple[int, int]:
-  """Retourne (contact_id, identity_id) depuis channels, ou crée le contact + channel."""
-  email_norm = target_email.strip().lower()
-
-  cur.execute(
-    """
-        SELECT id, contact_id
-        FROM channels
-        WHERE channel = 'gmail' AND identifier = %s
-        """,
-    (email_norm,),
-  )
-  existing = cur.fetchone()
-  if existing:
-    return existing["contact_id"], existing["id"]
-
-  contact_name = (display_name or "").strip() or email_norm.split("@")[0]
-  cur.execute(
-    """
-        INSERT INTO contacts (name, detected_status)
-        VALUES (%s, 'active')
-        RETURNING id
-        """,
-    (contact_name,),
-  )
-  contact_id = cur.fetchone()["id"]
-
-  cur.execute(
-    """
-        INSERT INTO channels (contact_id, channel, identifier)
-        VALUES (%s, 'gmail', %s)
-        ON CONFLICT (channel, identifier) DO UPDATE
-            SET contact_id = channels.contact_id
-        RETURNING id
-        """,
-    (contact_id, email_norm),
-  )
-  identity_id = cur.fetchone()["id"]
-  return contact_id, identity_id
-
-
 def _get_label_id(service, label_name: str) -> str:
   resp = service.users().labels().list(userId="me").execute()
   for lbl in resp.get("labels", []):
