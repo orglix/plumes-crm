@@ -8,7 +8,6 @@ from typing import Any
 import time
 from typing import Callable, TypeVar
 import os
-from plumes_crm.database import DatabaseRepository
 import logging
 import json
 
@@ -222,7 +221,6 @@ def sync_gmail_messages() -> dict[str, Any]:
       Statistiques d'import et ensemble des contact_id mis à jour.
   """
   service = get_gmail_service()
-  db = DatabaseRepository()
   target_label_ids = getTargetLabel(service)
   if not target_label_ids:
     return {"imported": 0, "skipped": 0, "updated_contact_ids": set()}
