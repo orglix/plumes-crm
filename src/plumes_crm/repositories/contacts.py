@@ -1,20 +1,44 @@
-from datetime import datetime
+import psycopg
 
 from plumes_crm.db import Database
 
 
 class ContactRepository:
-  def __init__(self, db: Database):
-    self.db = db
+  def __init__(self, database: Database):
+    self.database = database
 
-  def touchLastInteraction(self, contactId: int, at: datetime, conn=None) -> None:
-    """Avance last_interaction_at, sans jamais la faire reculer."""
-    with self.db.use(conn) as c:
-      c.execute(
+  def resolveOrCreateIdentity(
+    self,
+    channel: str,
+    identifier: str,
+    displayName: str | None = None,
+    conn: psycopg.Connection | None = None,
+  ) -> tuple[int, int]:
+    """Retourne (contactId, identityId) pour cet identifiant, en créant contact + identité si besoin."""
+    identifierNorm = identifier.strip().lower()
+
+    with self.database.use(conn) as c:
+      existing = c.execute(
+        "SELECT id, contact_id FROM channels WHERE channel = %s AND identifier = %s",
+        (channel, identifierNorm),
+      ).fetchone()
+      if existing:
+        return existing["contact_id"], existing["id"]
+
+      contactName = (displayName or "").strip() or identifierNorm.split("@")[0]
+      contactId = c.execute(
+        "INSERT INTO contacts (name, detected_status) VALUES (%s, 'active') RETURNING id",
+        (contactName,),
+      ).fetchone()["id"]
+
+      identityId = c.execute(
         """
-        UPDATE contacts
-        SET last_interaction_at = GREATEST(COALESCE(last_interaction_at, %s), %s)
-        WHERE id = %s
+        INSERT INTO channels (contact_id, channel, identifier)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (channel, identifier) DO UPDATE
+            SET contact_id = channels.contact_id
+        RETURNING id
         """,
-        (at, at, contactId),
-      )
+        (contactId, channel, identifierNorm),
+      ).fetchone()["id"]
+      return contactId, identityId
