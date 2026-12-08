@@ -3,7 +3,7 @@ import json
 import re
 from typing import Any
 
-from plumes_crm.database import get_db_connection
+from plumes_crm.db import get_db_connection
 from plumes_crm.llm import AllModelsTPDExhausted, LLMCaller
 
 
