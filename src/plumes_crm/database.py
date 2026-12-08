@@ -1,12 +1,4 @@
-import os
-import psycopg
-from psycopg.rows import dict_row
-
-
-def get_db_connection():
-  # Récupère l'URL de la base depuis l'environnement (défini dans docker-compose)
-  db_url = os.environ.get("DATABASE_URL", None)
-  return psycopg.connect(db_url, row_factory=dict_row)
+from plumes_crm.db import get_db_connection
 
 
 class DatabaseRepository:
