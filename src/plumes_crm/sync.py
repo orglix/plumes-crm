@@ -1,3 +1,5 @@
+from plumes_crm.db import Database
+from plumes_crm.repositories.messages import MessageRepository
 import base64
 from datetime import datetime, timezone
 from email.utils import parseaddr, parsedate_to_datetime
@@ -231,7 +233,7 @@ def sync_gmail_messages() -> dict[str, Any]:
   my_emails_norm = {my_email} if my_email else set()
   my_emails_norm.add("contact@plumes-creatives.fr")
 
-  existing_ids = set(db.get_existing_gmail_ids())
+  existing_ids = MessageRepository(Database.fromEnv()).getExistingExternalIds("gmail")
 
   all_gmail_ids: list[str] = []
   seen_gmail_ids: set[str] = set()
