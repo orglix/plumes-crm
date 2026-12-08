@@ -1,4 +1,5 @@
 from plumes_crm.db import Database
+from plumes_crm.repositories.contacts import ContactRepository
 from plumes_crm.repositories.messages import MessageRepository
 import base64
 from datetime import datetime, timezone
@@ -299,10 +300,8 @@ def sync_gmail_messages() -> dict[str, Any]:
 
     with get_db_connection() as conn:
       with conn.cursor() as cur:
-        contact_id, identity_id = _resolve_contact_and_identity(
-          cur=cur,
-          target_email=target_email,
-          display_name=target_name,
+        contact_id, identity_id = ContactRepository(Database.fromEnv()).resolveOrCreateIdentity(
+          "gmail", target_email, target_name, conn
         )
         thread_id = raw_msg.get("threadId")
         raw_payload_json = json.dumps(raw_msg, ensure_ascii=False)
