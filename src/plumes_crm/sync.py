@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-from plumes_crm.database import get_db_connection
+from plumes_crm.db import get_db_connection
 
 SYSTEM_FORM_EMAIL = "wordpress@plumes-creatives.fr"
 
