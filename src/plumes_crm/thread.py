@@ -1,6 +1,8 @@
 from datetime import datetime
-from plumes_crm.db import get_db_connection
 from typing import Any
+
+from plumes_crm.db import Database
+from plumes_crm.repositories.threadSummaries import ThreadSummaryRepository
 
 
 class Thread:
@@ -11,66 +13,20 @@ class Thread:
     )
     self.messages = messages
 
-  def isUpdatable(self, last_id, contact_id, thread_key) -> bool:
+  def isUpdatable(self, last_id, contact_id, thread_key) -> tuple[bool, int | None]:
     # XXX both parameter can be retrieved from init if necessary ?
     target_id = int(last_id) if last_id is not None else None
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(
-          """
-          SELECT
-            last_synced_message_id,
-            (last_synced_message_id IS DISTINCT FROM %s) AS is_updatable
-          FROM threads
-          WHERE contact_id = %s AND thread_key = %s
-          """,
-          (target_id, contact_id, thread_key),
-        )
-        row = cur.fetchone()
-
+    row = ThreadSummaryRepository(Database.fromEnv()).getSyncState(
+      contact_id, thread_key, target_id
+    )
     if not row:
       return True, None
-
-    if isinstance(row, dict):
-      raw_sync_id = row.get("last_synced_message_id")
-      updatable = bool(row.get("is_updatable"))
-    else:
-      raw_sync_id = row[0]
-      updatable = bool(row[1])
-
+    raw_sync_id = row["last_synced_message_id"]
     sync_id = int(raw_sync_id) if raw_sync_id is not None else None
-    return updatable, sync_id
+    return bool(row["is_updatable"]), sync_id
 
   def getSummary(self, contact_id: int, thread_key: str) -> str | None:
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(
-          """
-          SELECT summary
-          FROM threads
-          WHERE contact_id = %s AND thread_key = %s
-          """,
-          (contact_id, thread_key),
-        )
-        row = cur.fetchone()
-
-    if not row:
-      return None
-    return row.get("summary") if isinstance(row, dict) else row[0]
+    return ThreadSummaryRepository(Database.fromEnv()).getSummary(contact_id, thread_key)
 
   def getLastMessageAt(self, contact_id: int, thread_key: str):
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(
-          """
-          SELECT last_message_at
-          FROM threads
-          WHERE contact_id = %s AND thread_key = %s
-          """,
-          (contact_id, thread_key),
-        )
-        row = cur.fetchone()
-
-    if not row:
-      return None
-    return row.get("last_message_at") if isinstance(row, dict) else row[0]
+    return ThreadSummaryRepository(Database.fromEnv()).getLastMessageAt(contact_id, thread_key)
