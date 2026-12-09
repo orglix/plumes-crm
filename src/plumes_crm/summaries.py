@@ -6,7 +6,8 @@ from pathlib import Path
 import time
 from typing import Any, Callable
 
-from plumes_crm.db import get_db_connection
+from plumes_crm.db import Database, get_db_connection
+from plumes_crm.repositories.threadSummaries import ThreadSummaryRepository
 from plumes_crm.crm_tools import get_contact_messages
 from plumes_crm.llm import LLMCaller, AllModelsTPDExhausted, MAX_PROMPT_CHARS, MAX_SINGLE_MSG_CHARS
 from plumes_crm.thread import Thread
@@ -420,46 +421,21 @@ def generate_thread_summaries(
             if llm_failed or not last_synced_message_id:
               continue
 
-            # <-- Ici vient ton cur.execute("INSERT INTO threads ...") existant
-            cur.execute(
-              """
-                  INSERT INTO threads (
-                      contact_id,
-                      thread_key,
-                      summary,
-                      categories,
-                      message_count,
-                      last_message_at,
-                      created_at,
-                      updated_at,
-                      last_synced_message_id,
-                      llm_model
-                  )
-                  VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, %s, %s)
-                  ON CONFLICT (contact_id, thread_key) DO UPDATE SET
-                      summary = EXCLUDED.summary,
-                      categories = EXCLUDED.categories,
-                      last_synced_message_id = EXCLUDED.last_synced_message_id,
-                      llm_model = EXCLUDED.llm_model,
-                      message_count = EXCLUDED.message_count,
-                      last_message_at = EXCLUDED.last_message_at,
-                      updated_at = CURRENT_TIMESTAMP
-                  """,
-              (
-                contact_id,
-                thread_key,
-                summary,
-                categories,
-                len(thread_msgs),
-                last_dt,
-                last_synced_message_id,
-                llm_model,
-              ),
+            rowcount = ThreadSummaryRepository(Database.fromEnv()).upsert(
+              contactId=contact_id,
+              threadKey=thread_key,
+              summary=summary,
+              categories=categories,
+              messageCount=len(thread_msgs),
+              lastMessageAt=last_dt,
+              lastSyncedMessageId=last_synced_message_id,
+              llmModel=llm_model,
+              conn=conn,
             )
-            if cur.rowcount != 1:
+            if rowcount != 1:
               logger.warning(
                 "UPSERT inattendu (rowcount=%s) pour contact_id=%s thread_key=%s",
-                cur.rowcount,
+                rowcount,
                 contact_id,
                 thread_key,
               )
