@@ -1,9 +1,10 @@
+from plumes_crm.addresses import firstOtherAddress, parseFirstAddress
 from plumes_crm.db import Database
 from plumes_crm.repositories.contacts import ContactRepository
 from plumes_crm.repositories.messages import MessageRepository
 import base64
 from datetime import datetime, timezone
-from email.utils import parseaddr, parsedate_to_datetime
+from email.utils import parsedate_to_datetime
 import re
 from typing import Any
 import time
@@ -218,9 +219,10 @@ def sync_gmail_messages() -> dict[str, Any]:
     payload = raw_msg.get("payload") or {}
     headers = payload.get("headers") or []
 
-    from_name, from_email = parseaddr(_extract_header(headers, "From"))
-    to_name, to_email = parseaddr(_extract_header(headers, "To"))
-    reply_name, reply_email = parseaddr(_extract_header(headers, "Reply-To"))
+    toHeader = _extract_header(headers, "To")
+    from_name, from_email = parseFirstAddress(_extract_header(headers, "From"))
+    to_name, to_email = parseFirstAddress(toHeader)
+    reply_name, reply_email = parseFirstAddress(_extract_header(headers, "Reply-To"))
     subject = _extract_header(headers, "Subject").strip()
     date_header = _extract_header(headers, "Date")
 
@@ -231,8 +233,7 @@ def sync_gmail_messages() -> dict[str, Any]:
     # Déterminer direction et interlocuteur cible
     if from_email in my_emails_norm:
       direction = "outbound"
-      target_email = to_email
-      target_name = to_name
+      target_name, target_email = firstOtherAddress(toHeader, my_emails_norm)
     else:
       direction = "inbound"
       if from_email == SYSTEM_FORM_EMAIL and reply_email and reply_email != SYSTEM_FORM_EMAIL:
