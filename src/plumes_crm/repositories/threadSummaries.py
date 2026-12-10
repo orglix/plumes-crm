@@ -117,3 +117,24 @@ class ThreadSummaryRepository:
         """,
         (maxAgeDays,),
       ).fetchall()
+
+  def listForContact(
+    self, contactId: int, conn: psycopg.Connection | None = None
+  ) -> list[dict]:
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT
+            id,
+            thread_key,
+            summary,
+            categories,
+            message_count,
+            last_message_at,
+            updated_at
+        FROM threads
+        WHERE contact_id = %s
+        ORDER BY last_message_at DESC NULLS LAST, id DESC
+        """,
+        (contactId,),
+      ).fetchall()

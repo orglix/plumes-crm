@@ -65,3 +65,33 @@ class MessageRepository:
         ),
       ).fetchone()
     return row["id"] if row else None
+
+  def listForContacts(
+    self,
+    contactIds: list[int],
+    limit: int | None,
+    maxChars: int | None,
+    conn: psycopg.Connection | None = None,
+  ) -> list[dict]:
+    """Messages nettoyés de ces contacts, du plus ancien au plus récent (limit/maxChars facultatifs)."""
+    if maxChars and maxChars > 0:
+      contentExpr = "LEFT(COALESCE(cleaned_content, ''), %s) AS content"
+      params: list[object] = [maxChars, contactIds]
+    else:
+      contentExpr = "COALESCE(cleaned_content, '') AS content"
+      params = [contactIds]
+
+    limitClause = ""
+    if limit is not None and limit > 0:
+      limitClause = "\n    LIMIT %s"
+      params.append(limit)
+
+    sql = f"""
+    SELECT id, thread_id, channel, direction, sender, subject, sent_at,
+           {contentExpr}
+    FROM messages
+    WHERE contact_id = ANY(%s)
+    ORDER BY sent_at ASC NULLS LAST, id ASC{limitClause}
+    """
+    with self.database.use(conn) as c:
+      return c.execute(sql, tuple(params)).fetchall()

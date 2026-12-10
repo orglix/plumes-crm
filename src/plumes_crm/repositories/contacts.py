@@ -59,3 +59,48 @@ class ContactRepository:
         """,
         (sentAt, sentAt, contactId),
       )
+
+  def search(
+    self, query: str, limit: int, conn: psycopg.Connection | None = None
+  ) -> list[dict]:
+    """Contacts dont le nom ou l'e-mail contient `query` (insensible à la casse)."""
+    pattern = f"%{query.strip()}%"
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT id, email, name, created_at
+        FROM contacts
+        WHERE email ILIKE %s OR COALESCE(name, '') ILIKE %s
+        ORDER BY id DESC
+        LIMIT %s
+        """,
+        (pattern, pattern, limit),
+      ).fetchall()
+
+  def listInactive(
+    self, minDays: int, limit: int, conn: psycopg.Connection | None = None
+  ) -> list[dict]:
+    """Contacts dont le dernier message date d'au moins minDays jours."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        WITH last_msg AS (
+          SELECT DISTINCT ON (contact_id)
+            contact_id,
+            direction,
+            subject,
+            sent_at,
+            LEFT(COALESCE(cleaned_content, ''), 400) AS snippet
+          FROM messages
+          WHERE contact_id IS NOT NULL
+          ORDER BY contact_id, sent_at DESC NULLS LAST, id DESC
+        )
+        SELECT c.id, c.email, c.name, lm.direction, lm.subject, lm.sent_at, lm.snippet
+        FROM contacts c
+        JOIN last_msg lm ON lm.contact_id = c.id
+        WHERE lm.sent_at < NOW() - (%s || ' days')::interval
+        ORDER BY lm.sent_at ASC
+        LIMIT %s
+        """,
+        (minDays, limit),
+      ).fetchall()

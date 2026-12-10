@@ -182,3 +182,26 @@ class FollowupRepository:
         ORDER BY t.last_message_at ASC NULLS LAST, f.id ASC
         """
       ).fetchall()
+
+  def getDraftContext(
+    self, contactId: int, threadKey: str, conn: psycopg.Connection | None = None
+  ) -> dict | None:
+    """Raison, piste suggérée, contact et résumé du thread pour rédiger un brouillon de relance."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT
+            f.reason,
+            f.suggested_action,
+            c.name AS contact_name,
+            c.email AS contact_email,
+            t.summary
+        FROM followup f
+        JOIN contacts c ON c.id = f.contact_id
+        LEFT JOIN threads t
+          ON t.contact_id = f.contact_id
+         AND t.thread_key = f.thread_key
+        WHERE f.contact_id = %s AND f.thread_key = %s
+        """,
+        (contactId, threadKey),
+      ).fetchone()
