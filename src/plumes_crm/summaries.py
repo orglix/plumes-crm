@@ -7,6 +7,7 @@ import time
 from typing import Any, Callable
 
 from plumes_crm.db import Database, get_db_connection
+from plumes_crm.repositories.contacts import ContactRepository
 from plumes_crm.repositories.threadSummaries import ThreadSummaryRepository
 from plumes_crm.crm_tools import get_contact_messages
 from plumes_crm.llm import LLMCaller, AllModelsTPDExhausted, MAX_PROMPT_CHARS, MAX_SINGLE_MSG_CHARS
@@ -165,19 +166,10 @@ def _parse_llm_response_with_meta(raw_response: str) -> tuple[str, list[str], bo
   return summary, categories, used_fallback
 
 
-def _get_target_contact_ids(cur: Any, contact_ids: list[int] | None = None) -> list[int]:
+def _get_target_contact_ids(contact_ids: list[int] | None = None) -> list[int]:
   if contact_ids is not None:
     return [int(cid) for cid in contact_ids]
-
-  cur.execute(
-    """
-      SELECT id
-      FROM contacts
-      WHERE COALESCE(is_ignored, false) = false
-      ORDER BY id ASC
-      """
-  )
-  return [row["id"] if isinstance(row, dict) else row[0] for row in cur.fetchall()]
+  return ContactRepository(Database.fromEnv()).listActiveIds()
 
 
 @dataclass
@@ -281,7 +273,7 @@ def generate_thread_summaries(
   last_llm_call_at = None
   with get_db_connection() as conn:
     with conn.cursor() as cur:
-      target_contacts = _get_target_contact_ids(cur, contact_ids=contact_ids)
+      target_contacts = _get_target_contact_ids(contact_ids=contact_ids)
       logger.info("Traitement des résumés pour %d contact(s)...", len(target_contacts))
 
       for contact_id in target_contacts:
