@@ -110,3 +110,12 @@ def testDraftContextJoinsContactAndThread(db, conn):
     "r1", "a1", "R", "résumé"
   )
   assert repo.getDraftContext(contactId, "inconnu", conn) is None
+
+
+def testListAllOrdersByNameThenEmail(db, conn):
+  last, _ = makeContact(db, conn, "zzz@example.invalid", "zzz-last-qzx")
+  first, _ = makeContact(db, conn, "aaa@example.invalid", "aaa-first-qzx")
+  rows = ContactRepository(db).listAll(conn)
+  ids = [r["id"] for r in rows if r["id"] in (first, last)]
+  assert ids == [first, last]
+  assert set(rows[0]) == {"id", "name", "email", "instagram_handle"}

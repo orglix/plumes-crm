@@ -104,3 +104,14 @@ class ContactRepository:
         """,
         (minDays, limit),
       ).fetchall()
+
+  def listAll(self, conn: psycopg.Connection | None = None) -> list[dict]:
+    """Tous les contacts, triés par nom puis e-mail."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT id, name, email, instagram_handle
+        FROM contacts
+        ORDER BY name ASC NULLS LAST, email ASC NULLS LAST, id ASC
+        """
+      ).fetchall()
