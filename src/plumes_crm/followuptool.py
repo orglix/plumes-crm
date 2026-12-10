@@ -3,8 +3,9 @@ import json
 import re
 from typing import Any
 
-from plumes_crm.db import get_db_connection
+from plumes_crm.db import Database, get_db_connection
 from plumes_crm.llm import AllModelsTPDExhausted, LLMCaller
+from plumes_crm.repositories.followups import FollowupRepository
 
 
 def _normalizeTimestamp(val: Any) -> str:
@@ -37,6 +38,10 @@ class FollowUpTool:
 
   def __init__(self, llm_caller: LLMCaller | None = None):
     self.llm = llm_caller or LLMCaller()
+
+  @property
+  def followups(self) -> FollowupRepository:
+    return FollowupRepository(Database.fromEnv())
 
   @staticmethod
   def buildThreadSignature(row: dict[str, Any]) -> str:
@@ -75,37 +80,15 @@ class FollowUpTool:
 
   def syncThreadStates(self, threads: list[dict[str, Any]]) -> None:
     now = datetime.now(timezone.utc)
-    upsert_sql = """
-            INSERT INTO followup (
-                contact_id, thread_key, status, source_signature, updated_at
-            )
-            VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (contact_id, thread_key) DO UPDATE SET
-                status = CASE
-                    WHEN followup.source_signature IS DISTINCT FROM EXCLUDED.source_signature
-                        THEN 'to_check'
-                    WHEN followup.status = 'snoozed'
-                         AND followup.snoozed_until IS NOT NULL
-                         AND followup.snoozed_until <= EXCLUDED.updated_at
-                        THEN 'to_check'
-                    ELSE followup.status
-                END,
-                snoozed_until = CASE
-                    WHEN followup.source_signature IS DISTINCT FROM EXCLUDED.source_signature
-                        THEN NULL
-                    ELSE followup.snoozed_until
-                END,
-                source_signature = EXCLUDED.source_signature,
-                updated_at = EXCLUDED.updated_at
-        """
     with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        for t in threads:
-          sig = self.buildThreadSignature(t)
-          cur.execute(
-            upsert_sql,
-            (t["contact_id"], t["thread_key"], "to_check", sig, now),
-          )
+      for t in threads:
+        self.followups.upsertState(
+          contactId=t["contact_id"],
+          threadKey=t["thread_key"],
+          signature=self.buildThreadSignature(t),
+          now=now,
+          conn=conn,
+        )
       conn.commit()
 
   def fetchThreadsToCheck(self) -> list[dict[str, Any]]:
@@ -204,33 +187,14 @@ class FollowUpTool:
   ) -> None:
     now = datetime.now(timezone.utc)
     new_status = "to_follow_up" if should_followup else "no_followup"
-    sql = """
-            UPDATE followup
-            SET
-                status = %s,
-                reason = %s,
-                suggested_action = %s,
-                snoozed_until = NULL,
-                evaluated_at = %s,
-                updated_at = %s
-            WHERE contact_id = %s
-              AND thread_key = %s
-        """
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(
-          sql,
-          (
-            new_status,
-            reason,
-            suggested_action,
-            now,
-            now,
-            contact_id,
-            thread_key,
-          ),
-        )
-      conn.commit()
+    self.followups.saveEvaluation(
+      contactId=contact_id,
+      threadKey=thread_key,
+      status=new_status,
+      reason=reason,
+      suggestedAction=suggested_action,
+      now=now,
+    )
 
   def runEvaluation(self) -> dict[str, int]:
     latest_threads = self.fetchLatestThreadsPerContact()
@@ -273,20 +237,7 @@ class FollowUpTool:
 
   def ignoreFollowUp(self, contact_id: int, thread_key: str) -> None:
     now = datetime.now(timezone.utc)
-    sql = """
-            UPDATE followup
-            SET
-                status = 'dismissed',
-                snoozed_until = NULL,
-                decided_at = %s,
-                updated_at = %s
-            WHERE contact_id = %s
-              AND thread_key = %s
-        """
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(sql, (now, now, contact_id, thread_key))
-      conn.commit()
+    self.followups.dismiss(contactId=contact_id, threadKey=thread_key, now=now)
 
   def snoozeFollowUp(
     self,
@@ -296,20 +247,7 @@ class FollowUpTool:
   ) -> datetime:
     now = datetime.now(timezone.utc)
     until = now + timedelta(days=days)
-    sql = """
-            UPDATE followup
-            SET
-                status = 'snoozed',
-                snoozed_until = %s,
-                decided_at = %s,
-                updated_at = %s
-            WHERE contact_id = %s
-              AND thread_key = %s
-        """
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(sql, (until, now, now, contact_id, thread_key))
-      conn.commit()
+    self.followups.snooze(contactId=contact_id, threadKey=thread_key, until=until, now=now)
     return until
 
   def snoozeOneWeek(self, contact_id: int, thread_key: str) -> datetime:
