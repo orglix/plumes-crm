@@ -95,3 +95,14 @@ class MessageRepository:
     """
     with self.database.use(conn) as c:
       return c.execute(sql, tuple(params)).fetchall()
+
+  def moveAll(
+    self, fromContactId: int, toContactId: int, conn: psycopg.Connection | None = None
+  ) -> int:
+    """Rattache tous les messages de fromContactId à toContactId. Retourne leur nombre."""
+    with self.database.use(conn) as c:
+      cur = c.execute(
+        "UPDATE messages SET contact_id = %s WHERE contact_id = %s",
+        (toContactId, fromContactId),
+      )
+      return cur.rowcount

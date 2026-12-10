@@ -115,3 +115,53 @@ class ContactRepository:
         ORDER BY name ASC NULLS LAST, email ASC NULLS LAST, id ASC
         """
       ).fetchall()
+
+  def listForDuplicateDetection(self, conn: psycopg.Connection | None = None) -> list[dict]:
+    """Contacts non ignorés, avec leur nombre de messages et leurs identités (liste de dicts)."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT
+            c.id,
+            c.name,
+            c.last_interaction_at,
+            COUNT(DISTINCT m.id) AS message_count,
+            COALESCE(
+                json_agg(
+                    DISTINCT jsonb_build_object(
+                        'id', ch.id,
+                        'channel', ch.channel,
+                        'identifier', ch.identifier
+                    )
+                ) FILTER (WHERE ch.id IS NOT NULL),
+                '[]'::json
+            ) AS channels
+        FROM contacts c
+        LEFT JOIN channels ch ON ch.contact_id = c.id
+        LEFT JOIN messages m ON m.contact_id = c.id
+        WHERE COALESCE(c.is_ignored, FALSE) = FALSE
+        GROUP BY c.id
+        ORDER BY c.last_interaction_at DESC NULLS LAST, c.id DESC
+        """
+      ).fetchall()
+
+  def recalculateLastInteraction(
+    self, contactId: int, conn: psycopg.Connection | None = None
+  ) -> dict | None:
+    """Remet last_interaction_at à la date du dernier message. Retourne {id, name} ou None."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        UPDATE contacts
+        SET last_interaction_at = (
+                SELECT MAX(sent_at) FROM messages WHERE contact_id = %s
+            )
+        WHERE id = %s
+        RETURNING id, name
+        """,
+        (contactId, contactId),
+      ).fetchone()
+
+  def delete(self, contactId: int, conn: psycopg.Connection | None = None) -> None:
+    with self.database.use(conn) as c:
+      c.execute("DELETE FROM contacts WHERE id = %s", (contactId,))

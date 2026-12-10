@@ -8,7 +8,9 @@ from plumes_crm.merge_service import (
   merge_contacts,
 )
 from plumes_crm.repositories.contacts import ContactRepository
+from plumes_crm.repositories.followups import FollowupRepository
 from plumes_crm.repositories.messages import MessageRepository
+from plumes_crm.repositories.threadSummaries import ThreadSummaryRepository
 
 NOW = datetime.now(timezone.utc)
 
@@ -120,3 +122,23 @@ def testDuplicatesRespectLimit(committedDb):
   for i in range(3):
     makeContact(committedDb, f"same{i}@example.invalid", "Paul Durand")
   assert len(find_duplicate_candidates(limit=2)) == 2
+
+
+def testMergeDropsDuplicateThreadsAndFollowupsBecauseOfCascade(committedDb):
+  """Comportement ACTUEL, à revoir : résumés et relances du doublon sont supprimés (ON DELETE CASCADE)."""
+  master = makeContact(committedDb, "m@example.invalid", "Master", [5])
+  dup = makeContact(committedDb, "d@example.invalid", "Dup", [2])
+  dupMessageId = rows(committedDb, "SELECT id FROM messages WHERE contact_id = %s", (dup,))[0]["id"]
+  with committedDb.open() as conn:
+    ThreadSummaryRepository(committedDb).upsert(
+      contactId=dup, threadKey="t", summary="s", categories=["x"], messageCount=1,
+      lastMessageAt=NOW, lastSyncedMessageId=dupMessageId, llmModel="m", conn=conn,
+    )
+    FollowupRepository(committedDb).upsertState(
+      contactId=dup, threadKey="t", signature="s", now=NOW, conn=conn
+    )
+
+  merge_contacts(master, dup)
+
+  assert rows(committedDb, "SELECT count(*) AS n FROM threads")[0]["n"] == 0
+  assert rows(committedDb, "SELECT count(*) AS n FROM followup")[0]["n"] == 0
