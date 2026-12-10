@@ -29,3 +29,23 @@ def conn(db: Database):
   with db.open() as connection:
     yield connection
     connection.rollback()
+
+
+@pytest.fixture
+def committedDb(testDsn: str, monkeypatch):
+  """Base de test où le code testé peut committer (il utilise DATABASE_URL) ; vidée avant et après."""
+  monkeypatch.setenv("DATABASE_URL", testDsn)
+  database = Database(testDsn)
+
+  def wipe():
+    with database.open() as c:
+      name = c.execute("SELECT current_database() AS n").fetchone()["n"]
+      assert name.endswith("_test"), f"REFUS de vider la base {name}"
+      c.execute(
+        "TRUNCATE messages, channels, threads, followup, ignored_duplicate_pairs, contacts "
+        "RESTART IDENTITY CASCADE"
+      )
+
+  wipe()
+  yield database
+  wipe()
