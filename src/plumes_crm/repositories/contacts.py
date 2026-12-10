@@ -165,3 +165,16 @@ class ContactRepository:
   def delete(self, contactId: int, conn: psycopg.Connection | None = None) -> None:
     with self.database.use(conn) as c:
       c.execute("DELETE FROM contacts WHERE id = %s", (contactId,))
+
+  def listActiveIds(self, conn: psycopg.Connection | None = None) -> list[int]:
+    """Identifiants des contacts non ignorés, dans l'ordre croissant."""
+    with self.database.use(conn) as c:
+      rows = c.execute(
+        """
+        SELECT id
+        FROM contacts
+        WHERE COALESCE(is_ignored, false) = false
+        ORDER BY id ASC
+        """
+      ).fetchall()
+    return [row["id"] for row in rows]

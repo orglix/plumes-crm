@@ -119,3 +119,13 @@ def testListAllOrdersByNameThenEmail(db, conn):
   ids = [r["id"] for r in rows if r["id"] in (first, last)]
   assert ids == [first, last]
   assert set(rows[0]) == {"id", "name", "email", "instagram_handle"}
+
+
+def testListActiveIdsSkipsIgnoredContactsAndIsAscending(db, conn):
+  a, _ = makeContact(db, conn, "a@example.invalid", "A")
+  b, _ = makeContact(db, conn, "b@example.invalid", "B")
+  hidden, _ = makeContact(db, conn, "h@example.invalid", "H")
+  conn.execute("UPDATE contacts SET is_ignored = TRUE WHERE id = %s", (hidden,))
+  ids = ContactRepository(db).listActiveIds(conn)
+  assert hidden not in ids
+  assert [i for i in ids if i in (a, b)] == sorted((a, b))
