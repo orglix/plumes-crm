@@ -13,7 +13,10 @@ from plumes_crm.merge_service import (
 )
 import json
 import html
-from plumes_crm.db import get_db_connection
+from plumes_crm.db import Database
+from plumes_crm.repositories.contacts import ContactRepository
+from plumes_crm.repositories.followups import FollowupRepository
+from plumes_crm.repositories.threadSummaries import ThreadSummaryRepository
 
 logging.basicConfig(
   level=logging.INFO,
@@ -137,14 +140,7 @@ async def handle_ignore(
 
 @app.get("/api/contacts")
 def list_contacts():
-  conn = get_db_connection()
-  with conn.cursor() as cur:
-    cur.execute("""
-            SELECT id, name, email, instagram_handle
-            FROM contacts
-            ORDER BY name ASC NULLS LAST, email ASC NULLS LAST, id ASC
-            """)
-    rows = cur.fetchall()
+  rows = ContactRepository(Database.fromEnv()).listAll()
 
   return [
     {
@@ -159,25 +155,7 @@ def list_contacts():
 
 @app.get("/api/contacts/{contact_id}/summaries")
 def get_contact_thread_summaries(contact_id: int):
-  conn = get_db_connection()
-  with conn.cursor() as cur:
-    cur.execute(
-      """
-            SELECT
-                id,
-                thread_key,
-                summary,
-                categories,
-                message_count,
-                last_message_at,
-                updated_at
-            FROM threads
-            WHERE contact_id = %s
-            ORDER BY last_message_at DESC NULLS LAST, id DESC
-            """,
-      (contact_id,),
-    )
-    rows = cur.fetchall()
+  rows = ThreadSummaryRepository(Database.fromEnv()).listForContact(contact_id)
 
   return [
     {
@@ -242,26 +220,7 @@ def api_snooze_followup(req: SnoozeRequest):
 
 @app.post("/api/followups/draft-email")
 def api_draft_followup_email(req: FollowUpTarget):
-  conn = get_db_connection()
-  with conn.cursor() as cur:
-    cur.execute(
-      """
-        SELECT
-            f.reason,
-            f.suggested_action,
-            c.name AS contact_name,
-            c.email AS contact_email,
-            t.summary
-        FROM followup f
-        JOIN contacts c ON c.id = f.contact_id
-        LEFT JOIN threads t
-          ON t.contact_id = f.contact_id
-         AND t.thread_key = f.thread_key
-        WHERE f.contact_id = %s AND f.thread_key = %s
-        """,
-      (req.contact_id, req.thread_key),
-    )
-    row = cur.fetchone()
+  row = FollowupRepository(Database.fromEnv()).getDraftContext(req.contact_id, req.thread_key)
 
   if not row:
     raise HTTPException(status_code=404, detail="Relance introuvable.")
