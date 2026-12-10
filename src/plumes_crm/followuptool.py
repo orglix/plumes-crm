@@ -6,6 +6,7 @@ from typing import Any
 from plumes_crm.db import Database, get_db_connection
 from plumes_crm.llm import AllModelsTPDExhausted, LLMCaller
 from plumes_crm.repositories.followups import FollowupRepository
+from plumes_crm.repositories.threadSummaries import ThreadSummaryRepository
 
 
 def _normalizeTimestamp(val: Any) -> str:
@@ -52,31 +53,7 @@ class FollowUpTool:
     return f"{msg_count}:{msg_id}:{last_msg_at}:{updated_at}"
 
   def fetchLatestThreadsPerContact(self, max_age_days: int = 365) -> list[dict[str, Any]]:
-    sql = """
-            SELECT DISTINCT ON (contact_id)
-                id,
-                contact_id,
-                thread_key,
-                summary,
-                categories,
-                message_count,
-                last_message_at,
-                last_synced_message_id,
-                updated_at
-            FROM threads
-            WHERE summary IS NOT NULL
-              AND btrim(summary) <> ''
-              AND COALESCE(last_message_at, updated_at, created_at) >= (NOW() AT TIME ZONE 'utc') - (%s * INTERVAL '1 day')
-            ORDER BY
-                contact_id,
-                COALESCE(last_message_at, updated_at, created_at) DESC,
-                id DESC
-        """
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(sql, (max_age_days,))
-        cols = [desc[0] for desc in cur.description]
-        return _rowsToDicts(cur, cur.fetchall())  # [dict(zip(cols, r)) for r in cur.fetchall()]
+    return ThreadSummaryRepository(Database.fromEnv()).getLatestPerContact(max_age_days)
 
   def syncThreadStates(self, threads: list[dict[str, Any]]) -> None:
     now = datetime.now(timezone.utc)
@@ -92,29 +69,7 @@ class FollowUpTool:
       conn.commit()
 
   def fetchThreadsToCheck(self) -> list[dict[str, Any]]:
-    sql = """
-            SELECT
-                f.id AS followup_id,
-                f.contact_id,
-                f.thread_key,
-                f.source_signature,
-                t.summary,
-                t.categories,
-                t.message_count,
-                t.last_message_at,
-                t.updated_at
-            FROM followup f
-            JOIN threads t
-              ON t.contact_id = f.contact_id
-             AND t.thread_key = f.thread_key
-            WHERE f.status = 'to_check'
-            ORDER BY t.last_message_at DESC NULLS LAST, f.id ASC
-        """
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(sql)
-        cols = [desc[0] for desc in cur.description]
-        return _rowsToDicts(cur, cur.fetchall())
+    return self.followups.listToCheck()
 
   def buildPromptMessages(self, thread: dict[str, Any]) -> list[dict[str, str]]:
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -257,42 +212,7 @@ class FollowUpTool:
     return self.snoozeFollowUp(contact_id, thread_key, days=30)
 
   def countFollowUpsToDo(self) -> int:
-    sql = "SELECT COUNT(*) AS cnt FROM followup WHERE status = 'to_follow_up'"
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(sql)
-        row = cur.fetchone()
-        if row is None:
-          return 0
-        return row["cnt"] if isinstance(row, dict) else row[0]
+    return self.followups.countToFollowUp()
 
   def listFollowUpsToDo(self) -> list[dict[str, Any]]:
-    sql = """
-      SELECT
-          f.id,
-          f.contact_id,
-          f.thread_key,
-          f.status,
-          f.reason,
-          f.suggested_action,
-          f.evaluated_at,
-          c.name AS contact_name,
-          c.email AS contact_email,
-          c.instagram_handle AS contact_instagram,
-          t.categories,
-          t.last_message_at,
-          t.summary
-      FROM followup f
-      JOIN contacts c
-        ON c.id = f.contact_id
-      LEFT JOIN threads t
-        ON t.contact_id = f.contact_id
-       AND t.thread_key = f.thread_key
-      WHERE f.status = 'to_follow_up'
-      ORDER BY t.last_message_at ASC NULLS LAST, f.id ASC
-    """
-    with get_db_connection() as conn:
-      with conn.cursor() as cur:
-        cur.execute(sql)
-        return _rowsToDicts(cur, cur.fetchall())
-        # return [_rowsToDicts(cur, r) for r in cur.fetchall()]
+    return self.followups.listToFollowUp()
