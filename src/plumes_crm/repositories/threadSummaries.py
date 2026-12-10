@@ -88,3 +88,32 @@ class ThreadSummaryRepository:
         ),
       )
       return cur.rowcount
+
+  def getLatestPerContact(
+    self, maxAgeDays: int, conn: psycopg.Connection | None = None
+  ) -> list[dict]:
+    """Le thread résumé le plus récent de chaque contact, sur les maxAgeDays derniers jours."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT DISTINCT ON (contact_id)
+            id,
+            contact_id,
+            thread_key,
+            summary,
+            categories,
+            message_count,
+            last_message_at,
+            last_synced_message_id,
+            updated_at
+        FROM threads
+        WHERE summary IS NOT NULL
+          AND btrim(summary) <> ''
+          AND COALESCE(last_message_at, updated_at, created_at) >= (NOW() AT TIME ZONE 'utc') - (%s * INTERVAL '1 day')
+        ORDER BY
+            contact_id,
+            COALESCE(last_message_at, updated_at, created_at) DESC,
+            id DESC
+        """,
+        (maxAgeDays,),
+      ).fetchall()

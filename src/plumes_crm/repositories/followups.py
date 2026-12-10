@@ -121,3 +121,64 @@ class FollowupRepository:
         """,
         (until, now, now, contactId, threadKey),
       )
+
+  def listToCheck(self, conn: psycopg.Connection | None = None) -> list[dict]:
+    """Relances à évaluer (to_check), avec le résumé de leur thread."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT
+            f.id AS followup_id,
+            f.contact_id,
+            f.thread_key,
+            f.source_signature,
+            t.summary,
+            t.categories,
+            t.message_count,
+            t.last_message_at,
+            t.updated_at
+        FROM followup f
+        JOIN threads t
+          ON t.contact_id = f.contact_id
+         AND t.thread_key = f.thread_key
+        WHERE f.status = 'to_check'
+        ORDER BY t.last_message_at DESC NULLS LAST, f.id ASC
+        """
+      ).fetchall()
+
+  def countToFollowUp(self, conn: psycopg.Connection | None = None) -> int:
+    with self.database.use(conn) as c:
+      row = c.execute(
+        "SELECT COUNT(*) AS cnt FROM followup WHERE status = 'to_follow_up'"
+      ).fetchone()
+    return row["cnt"] if row else 0
+
+  def listToFollowUp(self, conn: psycopg.Connection | None = None) -> list[dict]:
+    """Relances à faire (to_follow_up), avec le contact et, s'il existe, le résumé du thread."""
+    with self.database.use(conn) as c:
+      return c.execute(
+        """
+        SELECT
+            f.id,
+            f.contact_id,
+            f.thread_key,
+            f.status,
+            f.reason,
+            f.suggested_action,
+            f.evaluated_at,
+            c.name AS contact_name,
+            c.email AS contact_email,
+            c.instagram_handle AS contact_instagram,
+            t.categories,
+            t.last_message_at,
+            t.summary
+        FROM followup f
+        JOIN contacts c
+          ON c.id = f.contact_id
+        LEFT JOIN threads t
+          ON t.contact_id = f.contact_id
+         AND t.thread_key = f.thread_key
+        WHERE f.status = 'to_follow_up'
+        ORDER BY t.last_message_at ASC NULLS LAST, f.id ASC
+        """
+      ).fetchall()
